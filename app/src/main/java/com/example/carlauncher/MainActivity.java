@@ -14,6 +14,7 @@ import android.widget.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
+    private LinearLayout recentBar, dock;
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         LinearLayout screen = column();
@@ -24,7 +25,7 @@ public class MainActivity extends Activity {
         pill(status, "藍牙", () -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
         pill(status, "音量 −", () -> volume(AudioManager.ADJUST_LOWER));
         pill(status, "音量 +", () -> volume(AudioManager.ADJUST_RAISE));
-        pill(status, "亮度", () -> open(new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
+        pill(status, "熄屏", this::screenOff);
         pill(status, "設定", () -> open(new Intent(Settings.ACTION_SETTINGS)));
         screen.addView(status, new LinearLayout.LayoutParams(-1, dp(48)));
 
@@ -32,30 +33,18 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Color.rgb(8, 10, 14));
         root.setPadding(dp(8), dp(8), dp(8), dp(8));
 
-        // 左側捷徑列
-        LinearLayout side = column();
-        side.setBackground(glass(0xFF3A3D42));
-        shortcut(side, "商店", "com.android.vending");
-        shortcut(side, "地圖", "com.google.android.apps.maps");
-        shortcut(side, "瀏覽器", "com.android.chrome");
-        shortcut(side, "影片", "com.google.android.youtube");
-        TextView mixer = text("音效", 14);
-        mixer.setOnClickListener(v -> open(new Intent(Settings.ACTION_SOUND_SETTINGS)));
-        side.addView(mixer, new LinearLayout.LayoutParams(-1, 0, 1));
-        root.addView(side, new LinearLayout.LayoutParams(dp(80), -1));
+        // 左側：最近開啟
+        recentBar = column();
+        recentBar.setBackground(glass(0xFF3A3D42));
+        recentBar.setPadding(dp(4), dp(6), dp(4), dp(6));
+        root.addView(recentBar, new LinearLayout.LayoutParams(dp(88), -1));
 
         LinearLayout main = column();
         LinearLayout top = row(), bottom = row();
 
-        add(top, card("導航\nNavigation", 0xFF4E6B1F, 1), 1)
-            .setOnClickListener(v -> open(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0"))));
-
-        View radio = add(top, card("廣播電台\nRadio\n(長按指定 App)", 0xFF34367A, 2), 1);
-        radio.setOnClickListener(v -> {
-            String pkg = getPreferences(0).getString("radio", null);
-            if (pkg == null) pickApp(true); else launch(pkg);
-        });
-        radio.setOnLongClickListener(v -> { pickApp(true); return true; });
+        bindApp(add(top, card("導航\nNavigation", 0xFF4E6B1F, 1), 1), "nav",
+                new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")));
+        bindApp(add(top, card("廣播電台\nRadio", 0xFF34367A, 2), 1), "radio", null);
 
         add(top, card("藍牙\nBluetooth", 0xFF0F5570, 3), 1)
             .setOnClickListener(v -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
@@ -66,47 +55,33 @@ public class MainActivity extends Activity {
         mediaKey(keys, "⏯", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         mediaKey(keys, "⏭", KeyEvent.KEYCODE_MEDIA_NEXT);
         music.addView(keys, new LinearLayout.LayoutParams(-1, dp(56)));
-        add(top, music, 1).setOnClickListener(v ->
-            open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)));
+        bindApp(add(top, music, 1), "music",
+                Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC));
 
         LinearLayout clock = column();
-        clock.setBackground(glass(0xFF2A2D33));
-        clock.addView(clockText("HH:mm", 36));
-        clock.addView(new AnalogClock(this), new LinearLayout.LayoutParams(-1, 0, 1));
+        clock.setBackground(glass(0xFF233247));
+        clock.setPadding(dp(8), dp(10), dp(8), dp(10));
+        TextClock digital = clockText("HH:mm", 40);
+        digital.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
+        clock.addView(digital);
+        clock.addView(new ClockFace(), new LinearLayout.LayoutParams(-1, 0, 1));
+        clock.addView(clockText("M月d日 EEEE", 15));
         add(top, clock, 1);
 
-        HorizontalScrollView scroller = new HorizontalScrollView(this);
-        scroller.setBackground(glass(0xFF2A2D33));
-        LinearLayout dock = row();
-        PackageManager pm = getPackageManager();
-        List<ResolveInfo> apps = pm.queryIntentActivities(
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
-        Collections.sort(apps, new ResolveInfo.DisplayNameComparator(pm));
-        for (ResolveInfo info : apps) {
-            String pkg = info.activityInfo.packageName;
-            TextView t = text(info.loadLabel(pm).toString(), 12);
-            t.setMaxLines(1);
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            Drawable icon = info.loadIcon(pm);
-            icon.setBounds(0, 0, dp(44), dp(44));
-            t.setCompoundDrawables(null, icon, null, null);
-            t.setBackground(glass(0xFF3A4050));
-            t.setPadding(dp(4), dp(8), dp(4), dp(4));
-            t.setOnClickListener(v -> launch(pkg));
-            add(dock, t, 0);
-            t.getLayoutParams().width = dp(92);
-        }
-        scroller.addView(dock, new ViewGroup.LayoutParams(-2, -1));
-        add(bottom, scroller, 4);
-        TextClock date = clockText("yyyy/MM/dd\nEEEE", 18);
-        date.setBackground(glass(0xFF2A2D33));
-        add(bottom, date, 1);
+        dock = row();
+        add(bottom, dock, 1);
 
         main.addView(top, new LinearLayout.LayoutParams(-1, 0, 3));
         main.addView(bottom, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(main, new LinearLayout.LayoutParams(0, -1, 1));
         screen.addView(root, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(screen);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        refreshRecents();
+        refreshDock();
     }
 
     // 身為桌面時，按返回鍵不離開
@@ -219,15 +194,121 @@ public class MainActivity extends Activity {
         parent.addView(v, p);
         return v;
     }
-    private void shortcut(LinearLayout side, String label, String pkg) {
-        TextView t = text(label, 13);
+    private TextView appTile(String pkg) {
         try {
-            Drawable icon = getPackageManager().getApplicationIcon(pkg);
+            PackageManager pm = getPackageManager();
+            ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
+            TextView t = text(info.loadLabel(pm).toString(), 12);
+            t.setMaxLines(1);
+            Drawable icon = info.loadIcon(pm);
             icon.setBounds(0, 0, dp(40), dp(40));
             t.setCompoundDrawables(null, icon, null, null);
-        } catch (PackageManager.NameNotFoundException ignored) { }
-        t.setOnClickListener(v -> launch(pkg));
-        side.addView(t, new LinearLayout.LayoutParams(-1, 0, 1));
+            t.setOnClickListener(v -> launch(pkg));
+            return t;
+        } catch (PackageManager.NameNotFoundException e) { return null; }
+    }
+    private void refreshRecents() {
+        recentBar.removeAllViews();
+        recentBar.addView(text("最近", 12));
+        int count = 0;
+        for (String pkg : getPreferences(0).getString("recent", "").split(",")) {
+            TextView t = appTile(pkg);
+            if (t == null) continue;
+            recentBar.addView(t, new LinearLayout.LayoutParams(-1, 0, 1));
+            if (++count == 5) break;
+        }
+        for (; count < 5; count++) recentBar.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
+    }
+    private void refreshDock() {
+        dock.removeAllViews();
+        for (int i = 1; i <= 5; i++) {
+            String key = "pin" + i;
+            TextView t = appTile(getPreferences(0).getString(key, ""));
+            if (t == null) {
+                t = text("＋\n加入", 16);
+                t.setOnClickListener(v -> pickApp(key));
+            }
+            t.setOnLongClickListener(v -> { pickApp(key); return true; });
+            tile(t);
+        }
+        TextView all = text("▦\n更多應用", 16);
+        all.setOnClickListener(v -> pickApp(null));
+        tile(all);
+        TextView original = text("⮌\n原車機", 16);
+        original.setOnClickListener(v -> openOriginal());
+        tile(original);
+    }
+    private void tile(TextView t) {
+        t.setBackground(glass(0xFF3A4050));
+        t.setPadding(dp(4), dp(8), dp(4), dp(4));
+        add(dock, t, 1);
+    }
+    private void bindApp(View card, String key, Intent fallback) {
+        card.setOnClickListener(v -> {
+            String pkg = getPreferences(0).getString(key, null);
+            if (pkg != null) launch(pkg);
+            else if (fallback != null) open(fallback);
+            else pickApp(key);
+        });
+        card.setOnLongClickListener(v -> { pickApp(key); return true; });
+    }
+    private void openOriginal() {
+        for (ResolveInfo r : getPackageManager().queryIntentActivities(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)) {
+            String pkg = r.activityInfo.packageName;
+            if (pkg.equals(getPackageName()) || pkg.equals("com.android.settings")) continue;
+            open(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .setClassName(pkg, r.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
+        Toast.makeText(this, "找不到原車機桌面", Toast.LENGTH_SHORT).show();
+    }
+    private void screenOff() {
+        Dialog black = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        View v = new View(this);
+        v.setBackgroundColor(Color.BLACK);
+        v.setOnClickListener(x -> black.dismiss());
+        black.setContentView(v);
+        WindowManager.LayoutParams lp = black.getWindow().getAttributes();
+        lp.screenBrightness = 0f;
+        black.getWindow().setAttributes(lp);
+        black.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        black.show();
+        black.getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+    private class ClockFace extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ClockFace() { super(MainActivity.this); }
+        @Override protected void onDraw(Canvas c) {
+            float x = getWidth() / 2f, y = getHeight() / 2f, r = Math.min(x, y) - dp(4);
+            Calendar now = Calendar.getInstance();
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(0x33FFFFFF); p.setStrokeWidth(dp(3));
+            c.drawCircle(x, y, r, p);
+            float sec = now.get(Calendar.SECOND);
+            p.setColor(0xFF5FD4FF);
+            c.drawArc(new RectF(x - r, y - r, x + r, y + r), -90, sec * 6, false, p);
+            for (int i = 0; i < 12; i++) {
+                p.setColor(i % 3 == 0 ? Color.WHITE : 0x77FFFFFF);
+                p.setStrokeWidth(dp(i % 3 == 0 ? 3 : 1));
+                c.drawLine(x, y - r * 0.88f, x, y - r * 0.76f, p);
+                c.rotate(30, x, y);
+            }
+            float min = now.get(Calendar.MINUTE);
+            hand(c, x, y, (now.get(Calendar.HOUR) + min / 60) * 30, r * 0.48f, 5, Color.WHITE);
+            hand(c, x, y, min * 6, r * 0.68f, 3, Color.WHITE);
+            hand(c, x, y, sec * 6, r * 0.75f, 1, 0xFFFF9F43);
+            p.setStyle(Paint.Style.FILL);
+            c.drawCircle(x, y, dp(4), p);
+            postInvalidateDelayed(1000);
+        }
+        private void hand(Canvas c, float x, float y, float deg, float len, int width, int color) {
+            p.setColor(color); p.setStrokeWidth(dp(width));
+            double a = Math.toRadians(deg);
+            c.drawLine(x, y, x + (float) Math.sin(a) * len, y - (float) Math.cos(a) * len, p);
+        }
     }
     private void mediaKey(LinearLayout parent, String label, int code) {
         TextView t = text(label, 26);
@@ -238,23 +319,47 @@ public class MainActivity extends Activity {
         });
         parent.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
     }
-    private void launch(String pkg) { open(getPackageManager().getLaunchIntentForPackage(pkg)); }
+    private void launch(String pkg) {
+        LinkedHashSet<String> recent = new LinkedHashSet<>();
+        recent.add(pkg);
+        recent.addAll(Arrays.asList(getPreferences(0).getString("recent", "").split(",")));
+        getPreferences(0).edit().putString("recent", String.join(",", recent)).apply();
+        open(getPackageManager().getLaunchIntentForPackage(pkg));
+    }
     private void open(Intent i) {
         try { startActivity(i); }
         catch (Exception e) { Toast.makeText(this, "找不到對應的 App", Toast.LENGTH_SHORT).show(); }
     }
-    private void pickApp(boolean forRadio) {
+    private void pickApp(String key) {
         PackageManager pm = getPackageManager();
         List<ResolveInfo> apps = pm.queryIntentActivities(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
         Collections.sort(apps, new ResolveInfo.DisplayNameComparator(pm));
-        String[] names = new String[apps.size()];
-        for (int i = 0; i < names.length; i++) names[i] = apps.get(i).loadLabel(pm).toString();
-        new AlertDialog.Builder(this).setTitle(forRadio ? "選擇廣播 App" : "所有應用")
-            .setItems(names, (d, i) -> {
-                String pkg = apps.get(i).activityInfo.packageName;
-                if (forRadio) getPreferences(0).edit().putString("radio", pkg).apply();
-                launch(pkg);
-            }).show();
+        GridView grid = new GridView(this);
+        grid.setNumColumns(6);
+        grid.setVerticalSpacing(dp(16));
+        grid.setAdapter(new BaseAdapter() {
+            public int getCount() { return apps.size(); }
+            public Object getItem(int i) { return apps.get(i); }
+            public long getItemId(int i) { return i; }
+            public View getView(int i, View old, ViewGroup parent) {
+                TextView t = text(apps.get(i).loadLabel(pm).toString(), 13);
+                t.setMaxLines(1);
+                Drawable icon = apps.get(i).loadIcon(pm);
+                icon.setBounds(0, 0, dp(52), dp(52));
+                t.setCompoundDrawables(null, icon, null, null);
+                return t;
+            }
+        });
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(key == null ? "全部應用" : "選擇 App").setView(grid).create();
+        grid.setOnItemClickListener((a, v, i, id) -> {
+            String pkg = apps.get(i).activityInfo.packageName;
+            dialog.dismiss();
+            if (key == null) { launch(pkg); return; }
+            getPreferences(0).edit().putString(key, pkg).apply();
+            refreshDock();
+        });
+        dialog.show();
     }
 }
