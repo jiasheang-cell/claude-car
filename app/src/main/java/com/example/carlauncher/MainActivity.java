@@ -3,7 +3,7 @@ package com.example.carlauncher;
 import android.app.*;
 import android.content.*;
 import android.content.pm.*;
-import android.graphics.Color;
+import android.graphics.*;
 import android.graphics.drawable.*;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -16,6 +16,18 @@ import java.util.*;
 public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        LinearLayout screen = column();
+        screen.setBackgroundColor(Color.rgb(8, 10, 14));
+        LinearLayout status = row();
+        status.setPadding(dp(8), dp(4), dp(8), 0);
+        pill(status, "Wi-Fi", () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)));
+        pill(status, "藍牙", () -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
+        pill(status, "音量 −", () -> volume(AudioManager.ADJUST_LOWER));
+        pill(status, "音量 +", () -> volume(AudioManager.ADJUST_RAISE));
+        pill(status, "亮度", () -> open(new Intent(Settings.ACTION_DISPLAY_SETTINGS)));
+        pill(status, "設定", () -> open(new Intent(Settings.ACTION_SETTINGS)));
+        screen.addView(status, new LinearLayout.LayoutParams(-1, dp(48)));
+
         LinearLayout root = row();
         root.setBackgroundColor(Color.rgb(8, 10, 14));
         root.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -35,20 +47,20 @@ public class MainActivity extends Activity {
         LinearLayout main = column();
         LinearLayout top = row(), bottom = row();
 
-        add(top, card("導航\nNavigation", 0xFF4E6B1F), 1)
+        add(top, card("導航\nNavigation", 0xFF4E6B1F, 1), 1)
             .setOnClickListener(v -> open(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0"))));
 
-        View radio = add(top, card("廣播電台\nRadio\n(長按指定 App)", 0xFF34367A), 1);
+        View radio = add(top, card("廣播電台\nRadio\n(長按指定 App)", 0xFF34367A, 2), 1);
         radio.setOnClickListener(v -> {
             String pkg = getPreferences(0).getString("radio", null);
             if (pkg == null) pickApp(true); else launch(pkg);
         });
         radio.setOnLongClickListener(v -> { pickApp(true); return true; });
 
-        add(top, card("藍牙\nBluetooth", 0xFF0F5570), 1)
+        add(top, card("藍牙\nBluetooth", 0xFF0F5570, 3), 1)
             .setOnClickListener(v -> open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
 
-        LinearLayout music = card("音樂\nMusic", 0xFF7A241C);
+        LinearLayout music = card("音樂\nMusic", 0xFF7A241C, 4);
         LinearLayout keys = row();
         mediaKey(keys, "⏮", KeyEvent.KEYCODE_MEDIA_PREVIOUS);
         mediaKey(keys, "⏯", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
@@ -63,7 +75,29 @@ public class MainActivity extends Activity {
         clock.addView(new AnalogClock(this), new LinearLayout.LayoutParams(-1, 0, 1));
         add(top, clock, 1);
 
-        add(bottom, card("應用\nApplication", 0xFF2A2D33), 4).setOnClickListener(v -> pickApp(false));
+        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.setBackground(glass(0xFF2A2D33));
+        LinearLayout dock = row();
+        PackageManager pm = getPackageManager();
+        List<ResolveInfo> apps = pm.queryIntentActivities(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        Collections.sort(apps, new ResolveInfo.DisplayNameComparator(pm));
+        for (ResolveInfo info : apps) {
+            String pkg = info.activityInfo.packageName;
+            TextView t = text(info.loadLabel(pm).toString(), 12);
+            t.setMaxLines(1);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            Drawable icon = info.loadIcon(pm);
+            icon.setBounds(0, 0, dp(44), dp(44));
+            t.setCompoundDrawables(null, icon, null, null);
+            t.setBackground(glass(0xFF3A4050));
+            t.setPadding(dp(4), dp(8), dp(4), dp(4));
+            t.setOnClickListener(v -> launch(pkg));
+            add(dock, t, 0);
+            t.getLayoutParams().width = dp(92);
+        }
+        scroller.addView(dock, new ViewGroup.LayoutParams(-2, -1));
+        add(bottom, scroller, 4);
         TextClock date = clockText("yyyy/MM/dd\nEEEE", 18);
         date.setBackground(glass(0xFF2A2D33));
         add(bottom, date, 1);
@@ -71,7 +105,8 @@ public class MainActivity extends Activity {
         main.addView(top, new LinearLayout.LayoutParams(-1, 0, 3));
         main.addView(bottom, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(main, new LinearLayout.LayoutParams(0, -1, 1));
-        setContentView(root);
+        screen.addView(root, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(screen);
     }
 
     // 身為桌面時，按返回鍵不離開
@@ -84,12 +119,81 @@ public class MainActivity extends Activity {
         l.setOrientation(LinearLayout.VERTICAL);
         return l;
     }
-    private Drawable glass(int color) {
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{color, 0xFF101216});
-        g.setCornerRadius(dp(14));
-        g.setStroke(dp(1), 0x66FFFFFF);
-        return g;
+    private Drawable glass(int color) { return new CardArt(color, 0); }
+    private void volume(int direction) {
+        ((AudioManager) getSystemService(AUDIO_SERVICE)).adjustStreamVolume(
+                AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI);
+    }
+    private void pill(LinearLayout bar, String label, Runnable action) {
+        TextView t = text(label, 15);
+        t.setBackground(glass(0xFF333845));
+        t.setOnClickListener(v -> action.run());
+        add(bar, t, 1);
+    }
+    private class CardArt extends Drawable {
+        private final int color, kind;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        CardArt(int color, int kind) { this.color = color; this.kind = kind; }
+        @Override public void draw(Canvas c) {
+            RectF r = new RectF(getBounds());
+            r.inset(dp(2), dp(2));
+            float round = dp(16), w = r.width(), h = r.height();
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.BLACK);
+            c.drawRoundRect(r, round, round, p);
+            r.bottom -= dp(3);
+            p.setShader(new LinearGradient(0, r.top, 0, r.bottom,
+                    new int[]{0xFF12151B, 0xFF0C0E12, color}, null, Shader.TileMode.CLAMP));
+            c.drawRoundRect(r, round, round, p);
+            p.setShader(null);
+
+            int save = c.save();
+            Path clip = new Path();
+            clip.addRoundRect(r, round, round, Path.Direction.CW);
+            c.clipPath(clip);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(2));
+            p.setColor(0x55FFFFFF);
+            float cx = r.centerX(), cy = r.top + h * 0.55f, u = Math.min(w, h) / 10;
+            if (kind == 1) {            // 導航：路網與路線
+                for (int i = -4; i < 8; i++) c.drawLine(r.left + i * u * 2, r.top, r.left + i * u * 2 + h / 2, r.bottom, p);
+                p.setColor(0xFFC6F04D); p.setStrokeWidth(dp(4));
+                c.drawLine(r.left, r.bottom - u, cx, cy, p);
+                c.drawLine(cx, cy, cx + u * 2, cy - u, p);
+                c.drawCircle(cx + u * 2, cy - u, dp(6), p);
+            } else if (kind == 2) {     // 廣播：刻度盤
+                for (int i = 0; i <= 12; i++) {
+                    float x = r.left + w * (i + 1) / 14;
+                    c.drawLine(x, cy - (i % 3 == 0 ? u : u / 2), x, cy + u / 2, p);
+                }
+                p.setColor(0xFF9AA8FF); p.setStrokeWidth(dp(3));
+                c.drawLine(cx + u, cy - u * 2, cx + u, cy + u, p);
+            } else if (kind == 3) {     // 藍牙：訊號波紋
+                for (int i = 1; i <= 4; i++) {
+                    p.setColor(Color.argb(220 - i * 45, 80, 200, 255));
+                    c.drawCircle(cx, cy, u * i, p);
+                }
+            } else if (kind == 4) {     // 音樂：聲波
+                p.setColor(0xFFFF7A5C); p.setStrokeWidth(dp(4));
+                for (int i = 0; i < 11; i++) {
+                    float x = r.left + w * (i + 1) / 12, len = u * (1 + (i * 7 % 5)) / 2;
+                    c.drawLine(x, cy - len, x, cy + len, p);
+                }
+            }
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new LinearGradient(0, r.top, 0, r.top + h * 0.4f, 0x2EFFFFFF, 0, Shader.TileMode.CLAMP));
+            c.drawRect(r.left, r.top, r.right, r.top + h * 0.4f, p);
+            c.restoreToCount(save);
+
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(1) + 1);
+            p.setShader(new LinearGradient(0, r.top, 0, r.bottom, 0xCCFFFFFF, color | 0xFF000000, Shader.TileMode.CLAMP));
+            c.drawRoundRect(r, round, round, p);
+            p.setShader(null);
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter f) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
     private TextView text(String s, int sp) {
         TextView t = new TextView(this);
@@ -102,9 +206,9 @@ public class MainActivity extends Activity {
         t.setTextSize(sp); t.setTextColor(Color.WHITE); t.setGravity(Gravity.CENTER);
         return t;
     }
-    private LinearLayout card(String title, int color) {
+    private LinearLayout card(String title, int color, int kind) {
         LinearLayout c = column();
-        c.setBackground(glass(color));
+        c.setBackground(new CardArt(color, kind));
         c.setPadding(dp(8), dp(8), dp(8), dp(8));
         c.addView(text(title, 18), new LinearLayout.LayoutParams(-1, 0, 1));
         return c;
