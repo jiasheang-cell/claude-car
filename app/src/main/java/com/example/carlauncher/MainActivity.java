@@ -26,8 +26,14 @@ public class MainActivity extends Activity {
         pill(status, "音量 −", () -> volume(AudioManager.ADJUST_LOWER));
         pill(status, "音量 +", () -> volume(AudioManager.ADJUST_RAISE));
         pill(status, "熄屏", this::screenOff);
+        pill(status, "一鍵清空", this::clearRecents);
+        pill(status, "系統加速", this::boost);
         pill(status, "設定", () -> open(new Intent(Settings.ACTION_SETTINGS)));
-        pill(status, "導覽鍵", () -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        // 長按「設定」開啟無障礙設定（懸浮導覽球）
+        status.getChildAt(status.getChildCount() - 1).setOnLongClickListener(v -> {
+            open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            return true;
+        });
         screen.addView(status, new LinearLayout.LayoutParams(-1, dp(48)));
 
         LinearLayout root = row();
@@ -63,7 +69,7 @@ public class MainActivity extends Activity {
         clock.setBackground(glass(0xFF233247));
         clock.setPadding(dp(8), dp(10), dp(8), dp(10));
         clock.addView(new FlipClock(this, true), new LinearLayout.LayoutParams(-1, 0, 1));
-        clock.addView(clockText("M月d日 EEEE", 15));
+        clock.addView(clockText("M月d日\nEEEE", 22));
         add(top, clock, 1);
 
         dock = row();
@@ -93,6 +99,29 @@ public class MainActivity extends Activity {
         return l;
     }
     private Drawable glass(int color) { return new CardArt(color, 0); }
+    private void clearRecents() {
+        getPreferences(0).edit().remove("recent").apply();
+        refreshRecents();
+        Toast.makeText(this, "已清空最近開啟", Toast.LENGTH_SHORT).show();
+    }
+    // Android 14 起，系統不允許一般 App 關閉其他 App 的背景程序
+    private void boost() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            Toast.makeText(this, "此 Android 版本不支援清理其他 App", Toast.LENGTH_LONG).show();
+            return;
+        }
+        ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        for (ApplicationInfo app : getPackageManager().getInstalledApplications(0)) {
+            if ((app.flags & ApplicationInfo.FLAG_SYSTEM) == 0 && !app.packageName.equals(getPackageName()))
+                am.killBackgroundProcesses(app.packageName);
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(info);
+            Toast.makeText(this, "已清理背景程序，可用記憶體 " + info.availMem / 1048576 + " MB",
+                    Toast.LENGTH_LONG).show();
+        }, 1000);
+    }
     private void volume(int direction) {
         ((AudioManager) getSystemService(AUDIO_SERVICE)).adjustStreamVolume(
                 AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI);

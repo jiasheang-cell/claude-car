@@ -29,7 +29,7 @@ class FlipClock extends View {
         boolean flipping = panel(c, 0, format("hh", now), x, y, side);
         flipping |= panel(c, 1, format("mm", now), compact ? x : x + side + gap, compact ? y + side + gap : y, side);
 
-        p.setColor(0xFFB8B8B8);
+        p.setColor(compact ? 0xFFBFD9FF : 0xFFB8B8B8);
         p.setTypeface(Typeface.DEFAULT);
         p.setTextSize(side * 0.09f);
         p.setTextAlign(Paint.Align.LEFT);
@@ -63,7 +63,7 @@ class FlipClock extends View {
         half(c, t < 1 ? previous[i] : current[i], x, y, side, false, 1);
         if (t < 0.5f) half(c, previous[i], x, y, side, true, 1 - t * 2);
         else if (t < 1) half(c, current[i], x, y, side, false, t * 2 - 1);
-        p.setColor(Color.BLACK);
+        p.setColor(compact ? 0xFF0E1622 : Color.BLACK);
         float mid = y + side / 2;
         c.drawRect(x, mid - side * 0.006f, x + side, mid + side * 0.006f, p);
         return t < 1;
@@ -74,9 +74,9 @@ class FlipClock extends View {
         int save = c.save();
         c.scale(1, scale, x, mid);
         c.clipRect(x, top ? y : mid, x + side, top ? mid : y + side);
-        p.setColor(scale < 1 ? 0xFF1C1C1C : 0xFF121212);
+        p.setColor(compact ? (scale < 1 ? 0xFF2B405F : 0xFF1F304A) : (scale < 1 ? 0xFF1C1C1C : 0xFF121212));
         c.drawRoundRect(new RectF(x, y, x + side, y + side), side * 0.06f, side * 0.06f, p);
-        p.setColor(0xFFB8B8B8);
+        p.setColor(compact ? 0xFFEAF3FF : 0xFFB8B8B8);
         p.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         p.setTextAlign(Paint.Align.CENTER);
         p.setTextSize(side * 0.82f);
