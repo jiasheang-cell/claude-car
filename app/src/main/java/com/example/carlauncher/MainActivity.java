@@ -1,6 +1,5 @@
 package com.example.carlauncher;
 
-import android.accessibilityservice.AccessibilityService;
 import android.app.*;
 import android.content.*;
 import android.content.pm.*;
@@ -12,7 +11,6 @@ import android.os.*;
 import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class MainActivity extends Activity {
@@ -29,6 +27,7 @@ public class MainActivity extends Activity {
         pill(status, "音量 +", () -> volume(AudioManager.ADJUST_RAISE));
         pill(status, "熄屏", this::screenOff);
         pill(status, "設定", () -> open(new Intent(Settings.ACTION_SETTINGS)));
+        pill(status, "導覽鍵", () -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         screen.addView(status, new LinearLayout.LayoutParams(-1, dp(48)));
 
         LinearLayout root = row();
@@ -63,10 +62,7 @@ public class MainActivity extends Activity {
         LinearLayout clock = column();
         clock.setBackground(glass(0xFF233247));
         clock.setPadding(dp(8), dp(10), dp(8), dp(10));
-        TextClock digital = clockText("HH:mm", 40);
-        digital.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
-        clock.addView(digital);
-        clock.addView(new ClockFace(), new LinearLayout.LayoutParams(-1, 0, 1));
+        clock.addView(new FlipClock(this, true), new LinearLayout.LayoutParams(-1, 0, 1));
         clock.addView(clockText("M月d日 EEEE", 15));
         add(top, clock, 1);
 
@@ -217,24 +213,9 @@ public class MainActivity extends Activity {
             TextView t = appTile(pkg);
             if (t == null) continue;
             recentBar.addView(t, new LinearLayout.LayoutParams(-1, 0, 1));
-            if (++count == 3) break;
+            if (++count == 5) break;
         }
-        for (; count < 3; count++) recentBar.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
-        navKey("◁ 返回", AccessibilityService.GLOBAL_ACTION_BACK);
-        navKey("○ 主畫面", AccessibilityService.GLOBAL_ACTION_HOME);
-        navKey("□ 切換", AccessibilityService.GLOBAL_ACTION_RECENTS);
-    }
-    private void navKey(String label, int action) {
-        TextView t = text(label, 14);
-        t.setBackground(glass(0xFF3A4050));
-        t.setOnClickListener(v -> {
-            if (NavService.instance != null) NavService.instance.performGlobalAction(action);
-            else {
-                Toast.makeText(this, "請開啟「車機桌面」無障礙服務", Toast.LENGTH_LONG).show();
-                open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-            }
-        });
-        recentBar.addView(t, new LinearLayout.LayoutParams(-1, dp(44)));
+        for (; count < 5; count++) recentBar.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
     }
     private void refreshDock() {
         dock.removeAllViews();
@@ -282,7 +263,7 @@ public class MainActivity extends Activity {
     }
     private void screenOff() {
         Dialog black = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        View v = new FlipClock();
+        View v = new FlipClock(this, false);
         v.setOnClickListener(x -> black.dismiss());
         black.setContentView(v);
         WindowManager.LayoutParams lp = black.getWindow().getAttributes();
@@ -292,73 +273,6 @@ public class MainActivity extends Activity {
         black.show();
         black.getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-    }
-    private class FlipClock extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        FlipClock() { super(MainActivity.this); setBackgroundColor(Color.BLACK); }
-        @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight(), gap = w * 0.03f;
-            float side = Math.min((w - gap * 3) / 2, h * 0.72f);
-            float left = (w - side * 2 - gap) / 2, top = (h * 0.85f - side) / 2;
-            Date now = new Date();
-            panel(c, left, top, side, new SimpleDateFormat("hh", Locale.TAIWAN).format(now));
-            panel(c, left + side + gap, top, side, new SimpleDateFormat("mm", Locale.TAIWAN).format(now));
-            p.setColor(0xFFB8B8B8);
-            p.setTypeface(Typeface.DEFAULT);
-            p.setTextSize(h * 0.06f);
-            p.setTextAlign(Paint.Align.LEFT);
-            c.drawText(new SimpleDateFormat("a", Locale.TAIWAN).format(now), left + side * 0.05f, top + side * 0.11f, p);
-            p.setTextAlign(Paint.Align.RIGHT);
-            c.drawText(new SimpleDateFormat("ss", Locale.TAIWAN).format(now), left + side * 1.95f + gap, top + side * 0.95f, p);
-            p.setTextAlign(Paint.Align.CENTER);
-            p.setTextSize(h * 0.075f);
-            c.drawText(new SimpleDateFormat("yyyy年M月d日 EEEE", Locale.TAIWAN).format(now), w / 2, top + side + h * 0.11f, p);
-            postInvalidateDelayed(1000);
-        }
-        private void panel(Canvas c, float x, float y, float side, String digits) {
-            p.setColor(0xFF121212);
-            c.drawRoundRect(new RectF(x, y, x + side, y + side), side * 0.06f, side * 0.06f, p);
-            p.setColor(0xFFB8B8B8);
-            p.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-            p.setTextAlign(Paint.Align.CENTER);
-            p.setTextSize(side * 0.82f);
-            c.drawText(digits, x + side / 2, y + side / 2 - (p.ascent() + p.descent()) / 2, p);
-            p.setColor(Color.BLACK);
-            c.drawRect(x, y + side / 2 - dp(3), x + side, y + side / 2 + dp(3), p);
-        }
-    }
-    private class ClockFace extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        ClockFace() { super(MainActivity.this); }
-        @Override protected void onDraw(Canvas c) {
-            float x = getWidth() / 2f, y = getHeight() / 2f, r = Math.min(x, y) - dp(4);
-            Calendar now = Calendar.getInstance();
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeCap(Paint.Cap.ROUND);
-            p.setColor(0x33FFFFFF); p.setStrokeWidth(dp(3));
-            c.drawCircle(x, y, r, p);
-            float sec = now.get(Calendar.SECOND);
-            p.setColor(0xFF5FD4FF);
-            c.drawArc(new RectF(x - r, y - r, x + r, y + r), -90, sec * 6, false, p);
-            for (int i = 0; i < 12; i++) {
-                p.setColor(i % 3 == 0 ? Color.WHITE : 0x77FFFFFF);
-                p.setStrokeWidth(dp(i % 3 == 0 ? 3 : 1));
-                c.drawLine(x, y - r * 0.88f, x, y - r * 0.76f, p);
-                c.rotate(30, x, y);
-            }
-            float min = now.get(Calendar.MINUTE);
-            hand(c, x, y, (now.get(Calendar.HOUR) + min / 60) * 30, r * 0.48f, 5, Color.WHITE);
-            hand(c, x, y, min * 6, r * 0.68f, 3, Color.WHITE);
-            hand(c, x, y, sec * 6, r * 0.75f, 1, 0xFFFF9F43);
-            p.setStyle(Paint.Style.FILL);
-            c.drawCircle(x, y, dp(4), p);
-            postInvalidateDelayed(1000);
-        }
-        private void hand(Canvas c, float x, float y, float deg, float len, int width, int color) {
-            p.setColor(color); p.setStrokeWidth(dp(width));
-            double a = Math.toRadians(deg);
-            c.drawLine(x, y, x + (float) Math.sin(a) * len, y - (float) Math.cos(a) * len, p);
-        }
     }
     private void mediaKey(LinearLayout parent, String label, int code) {
         TextView t = text(label, 26);
