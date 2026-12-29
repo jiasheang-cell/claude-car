@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
                 Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC));
 
         LinearLayout clock = column();
-        clock.setBackground(glass(0xFF233247));
+        clock.setBackground(glass(0xFF3B404A));
         clock.setPadding(dp(8), dp(10), dp(8), dp(10));
         clock.addView(new FlipClock(this, true), new LinearLayout.LayoutParams(-1, 0, 1));
         clock.addView(clockText("M月d日\nEEEE", 22));
